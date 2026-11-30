@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>スキルカウンター</title>
+<style>
+    /* --- 基本設定 --- */
+    :root {
+        --primary-color: #007AFF;
+        --danger-color: #FF3B30;
+        --bg-color: #F2F2F7;
+        --card-bg: #FFFFFF;
+        --text-color: #1C1C1E;
+        --sub-text: #8E8E93;
+        --overlay-color: rgba(0, 0, 0, 0.4);
+    }
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+        background-color: var(--bg-color);
+        color: var(--text-color);
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+        box-sizing: border-box;
+        -webkit-user-select: none;
+        touch-action: manipulation;
+    }
+
+    /* --- ヘッダー --- */
+    .header {
+        padding: 10px 15px;
+        background-color: var(--bg-color);
+        border-bottom: 1px solid #C6C6C8;
+        flex-shrink: 0;
+        z-index: 1000;
+    }
+    .segmented-control {
+        display: flex;
+        background-color: #E3E3E8;
+        border-radius: 9px;
+        padding: 2px;
+    }
+    .segment-btn {
+        flex: 1;
+        text-align: center;
+        padding: 6px;
+        font-size: 14px;
+        font-weight: 500;
+        border-radius: 7px;
+        cursor: pointer;
+        transition: 0.2s;
+    }
+    .segment-btn.active {
+        background-color: #FFFFFF;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
+
+    /* --- 画面エリア --- */
+    .screen {
+        display: none;
+        flex: 1;
+        flex-direction: column;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        position: relative;
+    }
+    .screen.active {
+        display: flex;
+    }
+
+    /* === カウント画面 === */
+    #count-screen {
+        padding: 10px;
+        align-items: center;
+    }
+    
+    .counter-area {
+        position: relative;
+        width: 100%;
+        max-width: 400px;
+        height: 100px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        margin: 20px 0;
+    }
+    
+    .counter-display {
+        font-size: 80px;
+        font-weight: bold;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+        z-index: 1;
+    }
+    
+    #btn-edit-mode {
+        position: absolute;
+        right: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        background-color: var(--card-bg);
+        color: var(--primary-color);
+        font-weight: bold;
+        font-size: 12px;
+        border: 1px solid #E5E5EA;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        cursor: pointer;
+        z-index: 2;
+        transition: transform 0.1s;
+    }
+    #btn-edit-mode:active { transform: scale(0.95); background-color: #E5E5EA; }
+    #btn-edit-mode.editing { background-color: var(--primary-color); color: white; border-color: var(--primary-color); }
+
+    #btn-cancel-edit {
+        display: none;
+        position: absolute;
+        left: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        background-color: var(--card-bg);
+        color: var(--sub-text);
+        font-weight: bold;
+        font-size: 20px;
+        border: 1px solid #E5E5EA;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        justify-content: center;
+        align-items: center;
+        cursor: pointer;
+        z-index: 2;
+    }
+    #btn-cancel-edit:active { background-color: #E5E5EA; }
+
+    #edit-area {
+        display: none;
+        width: 100%;
+        max-width: 400px;
+        height: 350px;
+        font-size: 16px;
+        padding: 15px;
+        border-radius: 12px;
+        border: 2px solid var(--primary-color);
+        box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        margin-bottom: 20px;
+        resize: none;
+        box-sizing: border-box;
+        font-family: inherit;
+        line-height: 1.5;
+    }
+
+    .action-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        width: 100%;
+        max-width: 400px;
+        margin-bottom: 40px;
+    }
+    
+    .action-btn {
+        background-color: var(--card-bg);
+        color: var(--primary-color);
+        font-size: 16px;
+        font-weight: bold;
+        padding: 15px 5px;
+        border-radius: 12px;
+        border: 1px solid #E5E5EA;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        cursor: pointer;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .action-btn:active { background-color: #E5E5EA; transform: scale(0.98); }
+    .action-btn.full-width { grid-column: span 2; }
+
+    .sub-controls {
+        display: flex;
+        gap: 15px;
+        width: 100%;
+        max-width: 400px;
+        margin-top: auto;
+        margin-bottom: 20px;
+    }
+    .sub-btn {
+        flex: 1;
+        padding: 15px;
+        border-radius: 12px;
+        font-weight: bold;
+        text-align: center;
+        color: white;
+        cursor: pointer;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+    .btn-minus { background-color: #FF9500; }
+    .btn-zero { background-color: #8E8E93; }
+    .sub-btn:active { opacity: 0.8; transform: scale(0.98); }
+
+    /* === 履歴画面 === */
+    .history-controls {
+        padding: 10px 15px;
+        display: flex;
+        gap: 10px;
+        background-color: var(--bg-color);
+        border-bottom: 1px solid #E5E5EA;
+        position: sticky;
+        top: 0;
+        z-index: 100;
+    }
+    .ctrl-btn {
+        padding: 10px 16px;
+        border-radius: 8px;
+        font-size: 15px;
+        font-weight: bold;
+        border: none;
+        cursor: pointer;
+        flex: 1;
+    }
+    .btn-del-check { background-color: var(--card-bg); color: var(--danger-color); border: 1px solid var(--danger-color); }
+    .btn-del-all { background-color: var(--danger-color); color: white; }
+
+    #history-list { list-style: none; padding: 0; margin: 0; background-color: var(--card-bg); }
+    .history-item {
+        display: flex; align-items: center; padding: 12px 10px; border-bottom: 1px solid #E5E5EA; font-size: 13px;
+        cursor: pointer; transition: background-color 0.1s;
+    }
+    .history-item:active { background-color: #E5E5EA; }
+    .chk-wrap { width: 30px; display: flex; justify-content: center; pointer-events: none; }
+    .history-checkbox { transform: scale(1.3); pointer-events: auto; }
+    .hist-num { width: 35px; color: var(--sub-text); font-family: "SF Mono", monospace; text-align: right; margin-right: 8px; }
+    .hist-time { color: var(--text-color); font-family: "SF Mono", monospace; margin-right: 10px; white-space: nowrap; font-size: 12px; }
+    .hist-text { font-weight: bold; color: var(--primary-color); flex: 1; word-break: break-all; }
+    .empty-msg { text-align: center; padding: 50px; color: var(--sub-text); }
+
+    /* === カスタムモーダル（確認画面） === */
+    #custom-modal {
+        display: none; /* 初期非表示 */
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background-color: var(--overlay-color);
+        z-index: 9999;
+        justify-content: center;
+        align-items: center;
+        backdrop-filter: blur(2px);
+    }
+    .modal-content {
+        background-color: #F2F2F2;
+        width: 270px;
+        border-radius: 14px;
+        text-align: center;
+        overflow: hidden;
+    }
+    .modal-msg {
+        padding: 20px 16px;
+        font-size: 17px;
+        font-weight: 500;
+        line-height: 1.4;
+        color: #000;
+        white-space: pre-wrap;
+    }
+    .modal-btns {
+        display: flex;
+        border-top: 1px solid #3F3F3F; /* 少し濃いグレー */
+    }
+    .modal-btn {
+        flex: 1;
+        padding: 12px;
+        font-size: 17px;
+        background-color: transparent;
+        border: none;
+        cursor: pointer;
+        border-right: 1px solid #3F3F3F;
+    }
+    .modal-btn:last-child { border-right: none; }
+    .modal-btn:active { background-color: #E0E0E0; }
+    
+    #modal-btn-cancel { color: #007AFF; font-weight: 400; }
+    #modal-btn-ok { color: #FF3B30; font-weight: bold; }
+
+
+    /* --- iPhone 触覚フィードバック ---
+       Safari のネイティブ switch を「実際に押されたラベル」から切り替える。
+       ラベルをタップ面にすることで、履歴一覧の縦スクロールも維持する。
+    */
+    .haptic-target { position: relative; }
+    .haptic-tap-layer {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        background: transparent;
+        cursor: pointer;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        clip-path: inset(0);
+    }
+    .segment-btn .haptic-tap-layer { clip-path: inset(0 round 7px); }
+    #btn-edit-mode .haptic-tap-layer,
+    #btn-cancel-edit .haptic-tap-layer { clip-path: circle(50% at 50% 50%); }
+    .action-btn .haptic-tap-layer,
+    .sub-btn .haptic-tap-layer { clip-path: inset(0 round 12px); }
+    .ctrl-btn .haptic-tap-layer { clip-path: inset(0 round 8px); }
+
+    /* display:none/appearance:none にすると Safari の振動が失われる場合がある */
+    #ios-haptic-switch {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+</style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="segmented-control">
+            <div id="tab-count" class="segment-btn active" onclick="switchTab('count')">カウント</div>
+            <div id="tab-history" class="segment-btn" onclick="switchTab('history')">履歴</div>
+        </div>
+    </div>
+
+    <div id="count-screen" class="screen active">
+        <div class="counter-area">
+            <div id="btn-cancel-edit" onclick="cancelEdit()">✕</div>
+            <div class="counter-display" id="counter-value">0</div>
+            <div id="btn-edit-mode" onclick="toggleEditMode()"><span id="edit-mode-text">編集</span></div>
+        </div>
+        <textarea id="edit-area" placeholder="ここにボタン名を入力&#13;&#10;空欄で保存すると「カウント」ボタンが表示されます"></textarea>
+        <div id="action-grid" class="action-grid"></div>
+        <div class="sub-controls">
+            <div class="sub-btn btn-minus" onclick="decrement()">マイナス</div>
+            <div class="sub-btn btn-zero" onclick="resetCount()">ゼロ</div>
+        </div>
+    </div>
+
+    <div id="history-screen" class="screen">
+        <div class="history-controls">
+            <button class="ctrl-btn btn-del-check" onclick="tryDeleteSelected()">削除</button>
+            <button class="ctrl-btn btn-del-all" onclick="tryDeleteAll()">全件削除</button>
+        </div>
+        <ul id="history-list"></ul>
+    </div>
+
+    <div id="custom-modal">
+        <div class="modal-content">
+            <div class="modal-msg" id="modal-msg-text">メッセージ</div>
+            <div class="modal-btns">
+                <button class="modal-btn" id="modal-btn-cancel" onclick="closeModal()">キャンセル</button>
+                <button class="modal-btn" id="modal-btn-ok" onclick="execDelete()">削除</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+
+    // --- iPhone の触覚フィードバック ---
+    // iOS 18+ Safari の <input type="checkbox" switch> が持つ軽い振動を使用。
+    // JavaScript の .click() で switch を押す方式は iOS 26.5+ では使えないため、
+    // タップされた透明な label のブラウザ標準動作で直接 switch を切り替える。
+    const HAPTIC_SWITCH_ID = 'ios-haptic-switch';
+
+    function initHaptics() {
+        const nativeSwitch = document.createElement('input');
+        nativeSwitch.type = 'checkbox';
+        nativeSwitch.setAttribute('switch', '');
+        nativeSwitch.id = HAPTIC_SWITCH_ID;
+        nativeSwitch.tabIndex = -1;
+        nativeSwitch.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(nativeSwitch);
+
+        // 静的な操作部（「編集」から「完了」への切替も同じ要素なので両方に対応）
+        document.querySelectorAll(
+            '#tab-count, #tab-history, #btn-edit-mode, #btn-cancel-edit, ' +
+            '.sub-btn, .history-controls .ctrl-btn, .modal-btn'
+        ).forEach(addHapticTapLayer);
+    }
+
+    function addHapticTapLayer(element) {
+        if (element.classList.contains('haptic-target')) return;
+        element.classList.add('haptic-target');
+
+        const label = document.createElement('label');
+        label.className = 'haptic-tap-layer';
+        label.htmlFor = HAPTIC_SWITCH_ID;
+        label.setAttribute('aria-hidden', 'true');
+        // 元のタップ処理は必ず1回だけ実行する。switch の切替自体は label の既定動作。
+        label.addEventListener('click', function(event) {
+            event.stopPropagation();
+            element.click();
+        });
+        element.appendChild(label);
+    }
+
+    // --- データ管理 ---
+    let count = 0;
+    let historyData = [];
+    
+    const defaultButtons = [
+        "ヒーラー", "サブヒーラー", "料理チャンス", 
+        "鍋拡張", "きのみタイプ", "食材タイプ", "スキルタイプ"
+    ];
+    let currentButtons = [];
+    let isEditing = false;
+    
+    // 削除処理の予約用
+    let deleteAction = null; 
+
+    // --- 起動処理 ---
+    window.onload = function() {
+        const savedCount = localStorage.getItem('skill_app_count_v11');
+        const savedHistory = localStorage.getItem('skill_app_history_v11');
+        const savedButtons = localStorage.getItem('skill_app_buttons_v11');
+        
+        if (savedCount) count = parseInt(savedCount);
+        if (savedHistory) historyData = JSON.parse(savedHistory);
+        
+        if (savedButtons) {
+            currentButtons = JSON.parse(savedButtons);
+        } else {
+            currentButtons = [...defaultButtons];
+        }
+        
+        initHaptics();
+        renderButtons();
+        updateDisplay();
+    };
+
+    // --- タブ切り替え ---
+    function switchTab(tabName) {
+        if (isEditing) cancelEdit();
+
+        document.querySelectorAll('.segment-btn').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+        
+        document.getElementById('tab-' + tabName).classList.add('active');
+        document.getElementById(tabName + '-screen').classList.add('active');
+    }
+
+    // --- 編集モード ---
+    function toggleEditMode() {
+        const grid = document.getElementById('action-grid');
+        const textarea = document.getElementById('edit-area');
+        const editBtn = document.getElementById('btn-edit-mode');
+        const cancelBtn = document.getElementById('btn-cancel-edit');
+
+        if (!isEditing) {
+            isEditing = true;
+            textarea.value = currentButtons.join('\n'); 
+            grid.style.display = 'none';
+            textarea.style.display = 'block';
+            document.getElementById('edit-mode-text').textContent = '完了';
+            editBtn.classList.add('editing');
+            cancelBtn.style.display = 'flex';
+        } else {
+            isEditing = false;
+            const text = textarea.value;
+            currentButtons = text.split('\n').map(line => line.trim()).filter(line => line !== ''); 
+            saveData();
+            renderButtons();
+            grid.style.display = 'grid';
+            textarea.style.display = 'none';
+            document.getElementById('edit-mode-text').textContent = '編集';
+            editBtn.classList.remove('editing');
+            cancelBtn.style.display = 'none';
+        }
+    }
+
+    function cancelEdit() {
+        if (!isEditing) return;
+        isEditing = false;
+        document.getElementById('action-grid').style.display = 'grid';
+        document.getElementById('edit-area').style.display = 'none';
+        const editBtn = document.getElementById('btn-edit-mode');
+        document.getElementById('edit-mode-text').textContent = '編集';
+        editBtn.classList.remove('editing');
+        document.getElementById('btn-cancel-edit').style.display = 'none';
+    }
+
+    // --- ボタン描画 ---
+    function renderButtons() {
+        const grid = document.getElementById('action-grid');
+        grid.innerHTML = ''; 
+
+        if (currentButtons.length === 0) {
+            const div = document.createElement('div');
+            div.className = 'action-btn full-width'; 
+            div.innerText = "カウント";
+            div.onclick = function() { addRecord("カウント"); };
+            addHapticTapLayer(div);
+            grid.appendChild(div);
+            return;
+        }
+
+        currentButtons.forEach((btnText, index) => {
+            const div = document.createElement('div');
+            div.className = 'action-btn';
+            if (index === currentButtons.length - 1 && currentButtons.length % 2 !== 0) {
+                div.classList.add('full-width');
+            }
+            div.innerText = btnText;
+            div.onclick = function() { addRecord(btnText); };
+            addHapticTapLayer(div);
+            grid.appendChild(div);
+        });
+    }
+
+    // --- アクション ---
+    function addRecord(btnText) {
+        count++;
+        const now = new Date();
+        const timestamp = now.getFullYear() + '/' + 
+            ('0' + (now.getMonth() + 1)).slice(-2) + '/' + 
+            ('0' + now.getDate()).slice(-2) + ' ' + 
+            ('0' + now.getHours()).slice(-2) + ':' + 
+            ('0' + now.getMinutes()).slice(-2) + ':' + 
+            ('0' + now.getSeconds()).slice(-2);
+            
+        const newRecord = {
+            id: Date.now() + Math.random().toString(16).slice(2), 
+            time: timestamp,
+            text: btnText
+        };
+        historyData.unshift(newRecord);
+        saveData();
+        updateDisplay();
+    }
+
+    function resetCount() {
+        count = 0;
+        saveData();
+        updateDisplay();
+    }
+
+    function decrement() {
+        if (count > 0) {
+            count--;
+            saveData();
+            updateDisplay();
+        }
+    }
+
+    // --- 履歴削除 (カスタムモーダル) ---
+    
+    // 選択削除ボタンを押した時
+    function tryDeleteSelected() {
+        const checkboxes = document.querySelectorAll('.history-checkbox:checked');
+        if (checkboxes.length === 0) return;
+
+        showModal('選択した ' + checkboxes.length + ' 件の履歴を\n削除しますか？', function() {
+            const idsToDelete = Array.from(checkboxes).map(cb => cb.value);
+            historyData = historyData.filter(item => !idsToDelete.includes(item.id));
+            saveData();
+            updateDisplay();
+        });
+    }
+
+    // 全件削除ボタンを押した時
+    function tryDeleteAll() {
+        if (historyData.length === 0) return;
+
+        showModal('履歴をすべて削除しますか？\nこの操作は取り消せません。', function() {
+            historyData = [];
+            saveData();
+            updateDisplay();
+        });
+    }
+
+    // モーダル表示処理
+    function showModal(msg, actionCallback) {
+        document.getElementById('modal-msg-text').innerText = msg;
+        deleteAction = actionCallback; // 実行する関数を一時保存
+        document.getElementById('custom-modal').style.display = 'flex';
+    }
+
+    // モーダルで「削除」を押した時
+    function execDelete() {
+        if (deleteAction) deleteAction();
+        closeModal();
+    }
+
+    // モーダルを閉じる
+    function closeModal() {
+        document.getElementById('custom-modal').style.display = 'none';
+        deleteAction = null;
+    }
+
+    // --- 保存・表示 ---
+    function saveData() {
+        localStorage.setItem('skill_app_count_v11', count);
+        localStorage.setItem('skill_app_history_v11', JSON.stringify(historyData));
+        localStorage.setItem('skill_app_buttons_v11', JSON.stringify(currentButtons));
+    }
+
+    function updateDisplay() {
+        document.getElementById('counter-value').innerText = count;
+
+        const listEl = document.getElementById('history-list');
+        listEl.innerHTML = '';
+        
+        if (historyData.length === 0) {
+            listEl.innerHTML = '<li class="empty-msg">履歴はありません</li>';
+        } else {
+            const totalItems = historyData.length;
+            historyData.forEach((item, index) => {
+                const historyNum = totalItems - index;
+                const li = document.createElement('li');
+                li.className = 'history-item';
+                li.innerHTML = `
+                    <div class="chk-wrap"><input type="checkbox" class="history-checkbox" value="${item.id}"></div>
+                    <div class="hist-num">${historyNum}</div>
+                    <div class="hist-time">${item.time}</div>
+                    <div class="hist-text">${item.text}</div>
+                `;
+                li.onclick = function(e) {
+                    if (e.target.type !== 'checkbox') {
+                        const cb = this.querySelector('.history-checkbox');
+                        cb.checked = !cb.checked;
+                    }
+                };
+                addHapticTapLayer(li);
+                listEl.appendChild(li);
+            });
+        }
+    }
+</script>
+</body>
+</html>
